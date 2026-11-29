@@ -5,8 +5,8 @@ export const CATEGORY_INFO = {
   resultados: { label: 'Resultados', short: 'R' },
   regfd: { label: 'Divulgación a inversores', short: 'F' },
   directivos: { label: 'Directivos', short: 'D' },
-  otros_eventos: { label: 'Otros eventos', short: 'O' },
-  otros: { label: 'Otros', short: '·' },
+  otros_eventos: { label: 'Otros eventos (8.01)', short: 'O' },
+  otros: { label: 'Otros avisos', short: '·' },
 };
 export const DEFAULT_CATEGORIES = ['resultados'];
 

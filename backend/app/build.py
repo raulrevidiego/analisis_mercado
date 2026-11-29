@@ -6,7 +6,7 @@ ya descargado (velas, 8-K, predicciones de la red neuronal) y de los modelos y c
     python -m backend.app.build                 # escribe data/app/*.json
 
 Archivos (todas las cifras son fracciones: 0,01 = 1 %; los rangos son ln(máximo/mínimo)):
-- meta.json            fecha de los datos, acciones, motor del test de permutaciones, remuestreos y semilla.
+- meta.json            fecha de los datos (velas y estudio), acciones, motor del test de permutaciones, remuestreos y semilla.
 - events.json          reacción (CAR) de cada evento independiente, por acción.
 - events_summary.json  resumen por categoría con su p, el veredicto de robustez, la insignia y la "lectura rápida".
 - volatility.json      por acción, rango real y previsto por HAR, HAR-E y la red, día a día, más el rango
@@ -35,6 +35,7 @@ from backend.events.robustness import robustness
 from backend.events.study import summarize
 from backend.events.table import load_events
 from backend.models import ols
+from backend.models.har_e import forecast_har_e_frame
 from backend.models.nn_vol import build_panel
 from backend.models.volatility import FLOOR
 from backend.training.evaluate_volatility import evaluate
@@ -185,7 +186,7 @@ def models_headline(samples: list[dict], models: list[str]) -> tuple[str, dict]:
     by_key = {s["key"]: s for s in samples}
     cards: dict = {"best_classic": None, "nn": None}
     parts = []
-    eve = by_key.get("pool_eve")
+    eve = by_key.get("pool__eve")
     if eve:
         har = next(r for r in eve["rows"] if r["model"] == "har")
         har_e = next(r for r in eve["rows"] if r["model"] == REFERENCE)
@@ -198,7 +199,7 @@ def models_headline(samples: list[dict], models: list[str]) -> tuple[str, dict]:
         else:
             parts.append("HAR-E no se distingue de HAR en la víspera de resultados con los datos disponibles.")
     if "nn" in models:
-        stocks = [s for s in samples if s["key"].startswith("stock_")]
+        stocks = [s for s in samples if s["key"].endswith("__all") and not s["key"].startswith("pool")]
         nn_rows = [next(r for r in s["rows"] if r["model"] == "nn") for s in stocks]
         n = len(nn_rows)
         mae_worse = sum(r["mae_gain"] + r["mae_margin"] < 0 for r in nn_rows)
@@ -211,7 +212,21 @@ def models_headline(samples: list[dict], models: list[str]) -> tuple[str, dict]:
     return " ".join(parts), cards
 
 
+KINDS = {"all": "todos los días", "eve": "víspera de resultados", "day": "día de resultados", "rest": "resto de días"}
+
+
+def _kind_mask(kind: str):
+    return {
+        "eve": pl.col("earn_next") == 1,
+        "day": pl.col("earn_today") == 1,
+        "rest": (pl.col("earn_next") == 0) & (pl.col("earn_today") == 0),
+    }[kind]
+
+
 def build_models(panel: dict[str, pl.DataFrame], nn: dict[str, dict], warmup: int) -> dict:
+    """Comparación de modelos por ámbito (cada acción y el conjunto: "pool") y tipo de día (all, eve, day, rest).
+
+    La clave de cada muestra es "<ámbito>__<tipo>", por ejemplo "NVDA__eve" o "pool__all"."""
     has_nn = bool(nn) and all(nn.get(s) for s in panel)
     models = ["har", REFERENCE] + (["nn"] if has_nn else [])
     frames = {}
@@ -219,25 +234,23 @@ def build_models(panel: dict[str, pl.DataFrame], nn: dict[str, dict], warmup: in
         if has_nn:
             f = f.with_columns(pl.Series("nn", [nn[sym].get(d) for d in f["session"].to_list()], dtype=pl.Float64))
         frames[sym] = f
-    samples = []
-    for sym, f in frames.items():
-        rows, mean_range, n = evaluate(f, warmup, models, REFERENCE)
-        samples.append({"key": f"stock_{sym}", "label": f"{sym} · todos los días", "n": n, "mean_range": mean_range, "rows": _model_rows(rows)})
     cols = ["target", "earn_next", "earn_today", *models]
-    pooled = pl.concat([f.slice(warmup).select(cols) for f in frames.values()])
-    masks = {
-        "pool_eve": ("Conjunto · víspera de resultados", (pl.col("earn_next") == 1)),
-        "pool_day": ("Conjunto · día de resultados", (pl.col("earn_today") == 1)),
-        "pool_rest": ("Conjunto · resto de días", (pl.col("earn_next") == 0) & (pl.col("earn_today") == 0)),
-    }
-    for key, (label, mask) in masks.items():
-        try:
-            rows, mean_range, n = evaluate(pooled.filter(mask), 0, models, REFERENCE)
-        except ValueError:  # sin días de ese tipo
-            continue
-        samples.append({"key": key, "label": label, "n": n, "mean_range": mean_range, "rows": _model_rows(rows)})
+    tests = {sym: f.slice(warmup).select(cols) for sym, f in frames.items()}
+    tests["pool"] = pl.concat(list(tests.values()))
+    samples = []
+    for scope, test in tests.items():
+        for kind, kind_label in KINDS.items():
+            sub = test if kind == "all" else test.filter(_kind_mask(kind))
+            try:
+                rows, mean_range, n = evaluate(sub, 0, models, REFERENCE)
+            except ValueError:  # muy pocos días de ese tipo
+                continue
+            label = "Conjunto" if scope == "pool" else scope
+            samples.append({"key": f"{scope}__{kind}", "scope": scope, "kind": kind, "label": f"{label} · {kind_label}",
+                            "n": n, "mean_range": mean_range, "rows": _model_rows(rows)})
     headline, cards = models_headline(samples, models)
-    return {"reference": REFERENCE, "models": models, "samples": samples, "headline": headline, "cards": cards, "day_types": DAY_TYPES}
+    return {"reference": REFERENCE, "models": models, "scopes": list(tests), "kinds": KINDS, "samples": samples,
+            "headline": headline, "cards": cards, "day_types": DAY_TYPES}
 
 
 def load_nn_predictions(data_dir: Path) -> dict[str, dict]:
@@ -252,19 +265,37 @@ def load_nn_predictions(data_dir: Path) -> dict[str, dict]:
     return out
 
 
+def last_session(frame: pl.DataFrame) -> date:
+    return frame.sort("open_time")["open_time"].dt.convert_time_zone("America/New_York").dt.date().max()
+
+
 def build_volatility(
     data_dir: Path, events_path: Path, symbols: list[str], category: str, warmup: int, refit_every: int
-) -> tuple[dict, dict, date]:
-    """(volatility.json, models.json, última sesión de los datos)."""
+) -> tuple[dict, dict, dict]:
+    """(volatility.json, models.json, fechas de los datos de entrada).
+
+    Las series y el rango de la siguiente sesión salen de HAR y HAR-E, que solo necesitan las velas de la propia acción:
+    llegan hasta su última vela. La comparación de modelos usa el panel de la red, que además necesita SPY, así que termina
+    donde termine SPY."""
+    events = load_events(events_path)
     stocks = {s: load_series(s, data_dir=data_dir) for s in symbols}
-    panel = build_panel(stocks, load_series(MARKET, data_dir=data_dir), load_events(events_path), category, warmup, refit_every)
+    market = load_series(MARKET, data_dir=data_dir)
+    har = {}
+    for sym, stock in stocks.items():
+        frame, _ = forecast_har_e_frame(stock, events, sym, category, warmup, refit_every)
+        har[sym] = frame.sort("open_time").with_columns(
+            session=pl.col("open_time").dt.convert_time_zone("America/New_York").dt.date())
+    panel = build_panel(stocks, market, events, category, warmup, refit_every)
     nn = load_nn_predictions(data_dir)
-    series = {}
-    for sym, frame in panel.items():
-        series[sym] = {**volatility_series(frame, nn.get(sym)), "next": next_forecast(frame)}
+    series = {sym: {**volatility_series(f, nn.get(sym)), "next": next_forecast(f)} for sym, f in har.items()}
     models = build_models(panel, nn, warmup)
-    last = max(f["session"].max() for f in panel.values())
-    return {"day_types": DAY_TYPES, "symbols": series}, models, last
+    inputs = {
+        "stocks": {sym: last_session(df) for sym, df in stocks.items()},
+        "reference": {MARKET: last_session(market)},
+        "study_as_of": max(f["session"].max() for f in panel.values()),
+        "nn_last": max((max(v) for v in nn.values()), default=None) if nn else None,
+    }
+    return {"day_types": DAY_TYPES, "symbols": series}, models, inputs
 
 
 # ------------------------------------------------------------------ todo junto
@@ -275,11 +306,13 @@ def build_all(
     now: datetime | None = None,
 ) -> dict[str, Path]:
     """Genera todos los JSON y devuelve {nombre: ruta}."""
-    vol, models, last = build_volatility(data_dir, events_path, symbols, category, warmup, refit_every)
+    vol, models, inputs = build_volatility(data_dir, events_path, symbols, category, warmup, refit_every)
     events, summary = build_events(data_dir, events_path, draws, seed, motor)
+    inputs["events_last"] = max((e["session"] for rows in events.values() for e in rows), default=None)
     meta = {
         "schema": SCHEMA, "generated_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
-        "data_as_of": last, "symbols": symbols, "reference": MARKET, "category": category,
+        "data_as_of": max(inputs["stocks"].values()), "study_as_of": inputs["study_as_of"],
+        "symbols": symbols, "reference": MARKET, "category": category, "inputs": inputs,
         "events_file": str(events_path), "draws": draws, "seed": seed, "engine": summary["engine"],
         "warmup": warmup, "refit_every": refit_every, "has_nn": "nn" in models["models"],
         "disclaimer": DISCLAIMER,
@@ -291,6 +324,21 @@ def build_all(
         "volatility.json": write_json(out_dir, "volatility.json", vol),
         "models.json": write_json(out_dir, "models.json", models),
     }
+
+
+def input_report(meta: dict) -> str:
+    """Última fecha de cada dato de entrada, con un aviso si las velas llegan más allá de lo que usa el estudio."""
+    i = meta["inputs"]
+    lines = ["Datos de entrada (última fecha de cada uno):",
+             "  Velas de las acciones: " + ", ".join(f"{s} {d}" for s, d in i["stocks"].items()),
+             "  " + ", ".join(f"{s} {d}" for s, d in i["reference"].items()) + " (referencia del modelo de mercado)",
+             f"  Último evento analizado: {i['events_last']}",
+             f"  Predicciones de la red: {i['nn_last'] or 'no hay'}"]
+    behind = min(i["reference"].values())
+    if meta["data_as_of"] > behind:
+        lines.append(f"Aviso: las velas llegan al {meta['data_as_of']} pero SPY solo al {behind}: el estudio y la comparación de modelos "
+                     f"terminan el {meta['study_as_of']}. Descarga SPY y los ETF (ver reproducir.md) para que acaben el mismo día.")
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -320,6 +368,7 @@ def main(argv: list[str] | None = None) -> None:
                       args.category, args.warmup, args.refit_every)
     for name, path in files.items():
         print(f"  {name:<22}{path.stat().st_size / 1024:>8.0f} KB")
+    print("\n" + input_report(json.loads(files["meta.json"].read_text(encoding="utf-8"))))
     for name, title in (("events_summary.json", "Lectura rápida de eventos"), ("models.json", "Lectura rápida de modelos")):
         print(f"\n{title}: " + json.loads(files[name].read_text(encoding="utf-8"))["headline"])
     if not (args.data_dir / "models" / "nn_predictions.parquet").exists():

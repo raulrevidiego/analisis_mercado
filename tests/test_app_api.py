@@ -58,7 +58,7 @@ def test_resumen_de_eventos_y_modelos(client):
     resumen = client.get("/api/app/events-summary").json()
     assert resumen["headline"] and {c["category"] for c in resumen["categories"]} == {"directivos", "resultados"}
     modelos = client.get("/api/app/models").json()
-    assert modelos["reference"] == "har_enext" and modelos["headline"]
+    assert modelos["reference"] == "har_enext" and modelos["headline"] and "pool__eve" in {m["key"] for m in modelos["samples"]}
 
 
 def test_sin_datos_dice_que_comando_ejecutar(tmp_path, monkeypatch):

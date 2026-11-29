@@ -23,7 +23,7 @@ def _antes(sesion):
     return previa
 
 
-def _mundo(tmp_path, simbolos=("AAA", "BBB"), n=900):
+def _mundo(tmp_path, simbolos=("AAA", "BBB"), n=900, recorte_spy=0):
     """Mercado y acciones sintéticos: cada 63 sesiones hay resultados (rango ×3 y salto de ±6 %) y, 30 sesiones
     después, un aviso de directivos sin ningún efecto. Devuelve (ruta de eventos, sesiones)."""
     sesiones = _sessions(n)
@@ -33,7 +33,7 @@ def _mundo(tmp_path, simbolos=("AAA", "BBB"), n=900):
     for r in mercado:
         c *= math.exp(r)
         cierres_m.append(c)
-    _guardar(tmp_path, "SPY", _bars(sesiones, cierres_m))
+    _guardar(tmp_path, "SPY", _bars(sesiones, cierres_m).head(n - recorte_spy))  # recorte_spy: SPY sin actualizar
     filas = ["symbol,datetime,category,source,note"]
     reaccion = list(range(150, n - 5, 63))
     for j, simbolo in enumerate(simbolos):
@@ -100,6 +100,11 @@ def test_meta_resume_los_datos_y_el_motor(mundo):
     assert meta["data_as_of"] == sesiones[-1].isoformat() and meta["generated_at"].startswith("2026-11-25T12:00")
     assert meta["engine"] == "python" and meta["draws"] == 300 and meta["has_nn"] is False
     assert "asesoramiento" in meta["disclaimer"]
+    assert meta["study_as_of"] == sesiones[-1].isoformat()  # aquí SPY y las acciones acaban el mismo día
+    assert meta["inputs"]["stocks"] == {"AAA": sesiones[-1].isoformat(), "BBB": sesiones[-1].isoformat()}
+    assert meta["inputs"]["reference"] == {"SPY": sesiones[-1].isoformat()} and meta["inputs"]["nn_last"] is None
+    assert meta["inputs"]["events_last"] <= sesiones[-1].isoformat()
+    assert "Aviso" not in build.input_report(meta)
 
 
 def test_events_solo_lleva_eventos_independientes_con_su_reaccion(mundo):
@@ -147,8 +152,10 @@ def test_models_compara_har_con_har_e_y_dice_que_har_e_gana_en_la_vispera(mundo)
     models = mundo[0]["models.json"]
     assert models["reference"] == "har_enext" and models["models"] == ["har", "har_enext"]
     claves = [s["key"] for s in models["samples"]]
-    assert {"stock_AAA", "stock_BBB", "pool_eve", "pool_day", "pool_rest"} <= set(claves)
-    eve = next(s for s in models["samples"] if s["key"] == "pool_eve")
+    assert {f"{ambito}__{tipo}" for ambito in ("AAA", "BBB", "pool") for tipo in ("all", "eve", "day", "rest")} <= set(claves)
+    assert models["scopes"] == ["AAA", "BBB", "pool"] and set(models["kinds"]) == {"all", "eve", "day", "rest"}
+    eve = next(s for s in models["samples"] if s["key"] == "pool__eve")
+    assert next(s for s in models["samples"] if s["key"] == "AAA__eve")["n"] < eve["n"]  # una acción tiene menos días que el conjunto
     har = next(r for r in eve["rows"] if r["model"] == "har")
     assert har["mae_gain"] < 0 and har["mae_gain"] + har["mae_margin"] < 0  # HAR pierde con claridad
     assert models["cards"]["best_classic"]["reduction"] > 0.2
@@ -213,9 +220,9 @@ def _rows(**modelos):
 
 
 def test_models_headline_cambia_con_los_datos():
-    eve = {"key": "pool_eve", "n": 81, "rows": _rows(
+    eve = {"key": "pool__eve", "n": 81, "rows": _rows(
         har={"mae": 0.01854, "mae_gain": -65.6, "mae_margin": 20.6}, har_enext={"mae": 0.0112})}
-    acciones = [{"key": f"stock_{s}", "rows": _rows(
+    acciones = [{"key": f"{s}__all", "rows": _rows(
         har_enext={}, nn={"mae_gain": -4.5, "mae_margin": 2.5, "qlike_gain": 3.0, "qlike_margin": 4.0})} for s in "ABCD"]
     texto, tarjetas = build.models_headline([eve, *acciones], ["har", "har_enext", "nn"])
     assert "reduce el error un 39,6 %" in texto and "1,85 frente a 1,12 puntos de rango, 81 días" in texto
@@ -232,3 +239,15 @@ def test_models_headline_cambia_con_los_datos():
 def test_el_build_avisa_si_no_se_ejecuta_desde_la_carpeta_del_proyecto(tmp_path):
     with pytest.raises(SystemExit, match="carpeta del proyecto"):
         build.main(["--data-dir", str(tmp_path / "no-existe")])
+
+
+def test_si_spy_acaba_antes_las_series_llegan_a_la_ultima_vela_y_el_inventario_avisa(tmp_path):
+    eventos, sesiones = _mundo(tmp_path, recorte_spy=40)
+    archivos = build.build_all(tmp_path, eventos, tmp_path / "app", ["AAA", "BBB"], 300, motor="python", warmup=300, now=AHORA)
+    meta = json.loads(archivos["meta.json"].read_text(encoding="utf-8"))
+    vol = json.loads(archivos["volatility.json"].read_text(encoding="utf-8"))["symbols"]["AAA"]
+    assert meta["data_as_of"] == sesiones[-1].isoformat()
+    assert meta["study_as_of"] == sesiones[-41].isoformat() == meta["inputs"]["reference"]["SPY"]
+    assert vol["sessions"][-1] == sesiones[-1].isoformat() and vol["next"]["as_of"] == sesiones[-1].isoformat()
+    aviso = build.input_report(meta)
+    assert "Aviso: las velas llegan al " + sesiones[-1].isoformat() in aviso and f"SPY solo al {sesiones[-41].isoformat()}" in aviso

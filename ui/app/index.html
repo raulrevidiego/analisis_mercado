@@ -51,18 +51,44 @@
   </section>
 
   <section id="view-models" class="view" role="tabpanel" aria-labelledby="tab-models" hidden>
-    <div class="card pad">
-      <h2>Volatilidad y modelos</h2>
-      <p id="models-headline" class="big">Cargando…</p>
-      <p class="muted">Aquí irá la comparación de HAR, HAR-E y la red neuronal, por tipo de día (paso 24).</p>
+    <div class="models-main">
+      <div class="card toolbar">
+        <div class="ctl"><span class="ctl-label">Acción</span><div class="seg" id="m-scope" role="group" aria-label="Acción"></div></div>
+        <div class="ctl"><span class="ctl-label">Tipo de día
+          <span class="tip" tabindex="0" role="note" aria-label="Tipos de día" data-tip="Víspera de resultados: la predicción se hizo el día antes de unos resultados (el modelo HAR-E sabe que mañana hay evento). Día de resultados: la predicción de ese día para el siguiente. Resto: los demás.">?</span></span>
+          <div class="seg" id="m-kind" role="group" aria-label="Tipo de día"></div></div>
+        <p class="muted small ctl-note">Esta selección cambia las tarjetas, el gráfico de bosque y la tabla; en el gráfico marca los días de ese tipo con puntos magenta.</p>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card chart-card">
+        <div class="chart-head"><h3 id="vol-title">Rango diario</h3>
+          <div class="legend" id="m-legend"></div>
+          <div class="seg" id="m-ranges" role="group" aria-label="Rango de fechas visible"></div></div>
+        <div id="vol-chart" class="vol-chart"></div>
+      </div>
+      <div class="card pad">
+        <h3>Comparación de modelos
+          <span class="tip" tabindex="0" role="note" aria-label="Cómo leer el gráfico de bosque" data-tip="Cada fila es un modelo frente a HAR-E (la línea del 0). El punto es la mejora media y la barra su margen de error del 95 %. Si la barra toca el 0, no se puede decir que uno sea mejor. MAE = error medio absoluto; QLIKE = pérdida que castiga más subestimar el riesgo. Menos es mejor en ambas.">?</span></h3>
+        <div class="forests"><div id="forest-mae"></div><div id="forest-qlike"></div></div>
+        <div class="scroll" id="models-table"></div>
+        <p class="muted small" id="models-note"></p>
+      </div>
     </div>
   </section>
 
   <section id="view-events" class="view" role="tabpanel" aria-labelledby="tab-events" hidden>
-    <div class="card pad">
-      <h2>Estudio de eventos y tono</h2>
-      <p id="events-headline" class="big">Cargando…</p>
-      <p class="muted">Aquí irán el impacto por categoría con su veredicto de robustez, el laboratorio de permutaciones en C++ y el comparador de tono (pasos 24 y 25).</p>
+    <div class="events-main">
+      <div class="card pad">
+        <h2>Impacto de cada tipo de aviso a la SEC
+          <span class="tip" tabindex="0" role="note" aria-label="Cómo leer esta zona" data-tip="La barra es cuánto se mueve de media la acción en los dos días del aviso, sin importar si sube o baja (|CAR|). La línea discontinua magenta es lo que se movería en una fecha cualquiera sin aviso. CAR = lo que sube o baja la acción descontando lo que hace el mercado (SPY).">?</span></h2>
+        <p class="muted small legend-line"><i class="sw-bar"></i> reacción media real <i class="sw-chance"></i> lo esperado en un día normal</p>
+        <div id="cat-rows" class="cat-rows"></div>
+        <p class="muted small" id="study-footer"></p>
+      </div>
+      <div class="card pad muted">
+        <h3>Laboratorio de permutaciones en C++ y comparador de tono</h3>
+        <p>Llegan en el paso 25: recalcular los p-valores con más o menos remuestreos viendo el tiempo y los hilos del núcleo en C++, y comparar el tono (lexicón o FinBERT, todo el texto o solo las citas) con la reacción.</p>
+      </div>
     </div>
   </section>
 
@@ -84,6 +110,8 @@
     <dt>CAR</dt><dd>Lo que subió o bajó la acción descontando lo que hizo el mercado general (SPY), sumado el día del evento y el siguiente.</dd>
     <dt>Rango</dt><dd>Del mínimo al máximo del día, en tanto por uno del precio. Mide cuánto se mueve la acción, no hacia dónde.</dd>
     <dt>HAR-E</dt><dd>Modelo que predice el rango de mañana con el de hoy, el de la semana y el del mes, y si mañana hay resultados. Es el mejor de los modelos probados.</dd>
+    <dt>MAE y QLIKE</dt><dd>Dos formas de medir el error de una predicción de rango; menos es mejor. QLIKE castiga más quedarse corto (subestimar el riesgo) que pasarse.</dd>
+    <dt>Margen ±</dt><dd>Intervalo del 95 %: si incluye el 0, la diferencia puede ser casualidad.</dd>
     <dt>Bonferroni</dt><dd>Corrección que exige un p más pequeño cuando se hacen muchos contrastes a la vez, para no tomar la casualidad por un hallazgo.</dd>
   </dl>
   <p class="muted small">Herramienta de estudio con datos históricos. No es asesoramiento financiero: la dirección del precio no se puede predecir con estos datos. El detalle de cada resultado está en <code>docs/entregas/resultados.md</code>.</p>

@@ -26,6 +26,7 @@ export function createMarket({ els, onBanner }) {
     grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
     rightPriceScale: { borderColor: COLORS.border },
     timeScale: { borderColor: COLORS.border, timeVisible: false, secondsVisible: false },
+    localization: { locale: 'es-ES', priceFormatter: v => es(v, 2) },
   });
   const candleSeries = chart.addSeries(L.CandlestickSeries, {
     upColor: COLORS.blue, borderUpColor: COLORS.blue, wickUpColor: COLORS.blue,
@@ -156,9 +157,12 @@ export function createMarket({ els, onBanner }) {
 
       const last = candles[candles.length - 1];
       els.status.textContent = `${candles.length.toLocaleString('es-ES')} velas · último cierre ${es(last.close)} · ${dateEs(nyDate(last.time))}`;
+      const lastDate = nyDate(last.time);
+      const stale = !bench && events && state.meta?.study_as_of && lastDate > state.meta.study_as_of;
       els.note.textContent = bench
         ? 'Banco de pruebas: tres meses de bitcoin de 2024 a 1 minuto (velas de 1 hora). Sin eventos ni previsión de rango.'
-        : !events ? 'Referencia del mercado: sin eventos ni previsión de rango.' : '';
+        : !events ? 'Referencia del mercado: sin eventos ni previsión de rango.'
+        : stale ? `Las velas llegan al ${dateEs(lastDate)}, pero el estudio de eventos y la comparación de modelos usan datos hasta el ${dateEs(state.meta.study_as_of)}.` : '';
       onBanner(bench ? 'Bitcoin (banco de pruebas): sirvió para probar los datos y el código, no entra en el estudio de eventos.'
         : events ? symbolBanner(symbol, state.summary, events.events) : `${symbol}: referencia del mercado (sin eventos propios).`);
     } catch (err) {

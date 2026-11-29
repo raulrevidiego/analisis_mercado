@@ -66,6 +66,7 @@ Otros comandos de apoyo:
 python -m backend.training.check_gpu          # comprueba PyTorch y la GPU
 python -m backend.events.benchmark_core       # Python frente a C++ (necesita python core/build.py)
 python -m backend.events.build_reactions      # tabla de la pantalla «¿Y si…?»
+python -m backend.app.build                  # datos precalculados de la interfaz (data/app/*.json); imprime la última fecha de cada dato
 uvicorn backend.api.main:app --reload         # interfaz en http://127.0.0.1:8000
 ```
 

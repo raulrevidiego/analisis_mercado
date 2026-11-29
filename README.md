@@ -262,8 +262,8 @@ python -m backend.app.build                    # una vez (y tras actualizar dato
 uvicorn backend.api.main:app                   # abre http://127.0.0.1:8000
 ```
 
-- **Cuatro pestañas:** Mercado y eventos (hecha), Volatilidad y modelos, Estudio de eventos y tono y Simulador ¿y si…? (las tres últimas
-  muestran por ahora su «lectura rápida»; se completan en los pasos 24 y 25). El simulador provisional del prototipo sigue en `/prototype/whatif.html`.
+- **Cuatro pestañas:** Mercado y eventos, Volatilidad y modelos y Estudio de eventos (hechas; ver el paso 24), y Simulador ¿y si…? (provisional
+  hasta el paso 25). El simulador provisional del prototipo sigue en `/prototype/whatif.html`.
 - **Mercado y eventos:** velas (alcistas rellenas en azul, bajistas huecas con borde magenta: se distinguen también en blanco y negro),
   eventos 8-K como marcas grises con su reacción al pasar el ratón, panel de rango real y previsto por HAR-E bajo las velas y rango esperado de
   la siguiente sesión con y sin resultados. Arranca en NVDA. BTCUSDT va aparte como banco de pruebas.
@@ -271,3 +271,18 @@ uvicorn backend.api.main:app                   # abre http://127.0.0.1:8000
 - **Código:** la lógica sin DOM (formatos, marcadores, series de rango, textos) está en `ui/app/js/{format,events,range}.js` y se prueba con
   `cd ui/app && node --test tests/*.test.js` (Node 20 o superior; `pytest tests/test_ui.py` lo ejecuta si Node está instalado).
 - La paleta está en `css/app.css` y `js/theme.js` (un test comprueba que coinciden). Todos los textos sobre el fondo cumplen el contraste AA (mínimo 4,5:1).
+
+## Pantallas de modelos y de eventos (paso 24)
+
+- **Volatilidad y modelos:** elige la acción (o el conjunto de las cuatro) y el tipo de día (todos, víspera de resultados, día de resultados o resto).
+  Arriba, tres tarjetas (mejor modelo clásico, red neuronal y tamaño de la muestra); en el centro, el rango diario real y el previsto por HAR, HAR-E y la
+  red, con puntos magenta en los días del tipo elegido; abajo, un **gráfico de bosque** con la mejora de cada modelo frente a HAR-E y su margen del 95 %
+  (si la barra toca el 0, no se puede decir que uno sea mejor) y la tabla de MAE y QLIKE. Los puntos usan formas distintas (círculo, rombo, hueco)
+  para que se lean también en blanco y negro.
+- **Estudio de eventos:** una fila por categoría de aviso, con la reacción media real (barra), lo esperado en un día cualquiera (línea discontinua magenta), su
+  p, la dirección media con su margen, la **insignia de robustez** (ROBUSTA, ROBUSTA CON EXCEPCIONES, FRÁGIL o SIN EFECTO SIGNIFICATIVO) y, desplegable, las
+  comprobaciones (solo cada acción, sin cada acción, sin los 3 mayores).
+- **Fechas de los datos:** la cabecera muestra «Velas hasta X · estudio hasta Y» si SPY (el modelo de mercado de los eventos) acaba antes que las velas;
+  `python -m backend.app.build` imprime la última fecha de cada dato de entrada y avisa si no coinciden. Para que acaben el mismo día, descarga también
+  SPY y los ETF (ver `docs/entregas/reproducir.md`) y vuelve a generar los datos.
+- Las series del gráfico y el rango esperado de mañana salen de las velas de cada acción (no necesitan SPY): llegan hasta su última vela.

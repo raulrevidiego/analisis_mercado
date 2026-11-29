@@ -32,6 +32,16 @@ def test_index_solo_referencia_archivos_locales_que_existen():
         assert (UI / ref).exists(), f"index.html referencia {ref}, que no existe"
 
 
+def test_todos_los_elementos_que_busca_el_javascript_existen_en_el_html():
+    ids = set(re.findall(r'id="([^"]+)"', INDEX))
+    buscados = set()
+    for modulo in JS:
+        buscados |= set(re.findall(r"\$\('([A-Za-z0-9_-]+)'\)", modulo.read_text(encoding="utf-8")))
+    assert len(buscados) > 20
+    assert sorted(buscados - ids) == []
+    assert len(re.findall(r'id="([^"]+)"', INDEX)) == len(ids), "hay ids repetidos en index.html"
+
+
 def test_los_modulos_importan_archivos_que_existen():
     for modulo in JS:
         for ruta in re.findall(r"from '(\./[^']+)'", modulo.read_text(encoding="utf-8")):
