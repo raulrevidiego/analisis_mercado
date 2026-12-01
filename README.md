@@ -286,3 +286,23 @@ uvicorn backend.api.main:app                   # abre http://127.0.0.1:8000
   `python -m backend.app.build` imprime la última fecha de cada dato de entrada y avisa si no coinciden. Para que acaben el mismo día, descarga también
   SPY y los ETF (ver `docs/entregas/reproducir.md`) y vuelve a generar los datos.
 - Las series del gráfico y el rango esperado de mañana salen de las velas de cada acción (no necesitan SPY): llegan hasta su última vela.
+
+## Simulador, laboratorio de permutaciones y comparador de tono (paso 25)
+
+```bash
+python -m backend.app.build                    # simulador y laboratorio leen estos datos (también lab.json)
+python -m backend.app.build_tone --finbert     # comparador de tono (data/app/tone.json); sin --finbert, solo el lexicón
+uvicorn backend.api.main:app
+```
+
+- **Simulador ¿y si…?** Mueve la volatilidad reciente y marca si mañana hay resultados: el rango esperado (HAR y HAR-E) se calcula en el
+  navegador con los coeficientes de `volatility.json`, junto con cuán alto es en la historia de la acción. Un segundo control pregunta cuán raro sería
+  un movimiento de ±X % en dos días: lo compara con fechas al azar y con los avisos de resultados de esa acción. Describe el pasado: no predice la dirección.
+- **Laboratorio de permutaciones** (pestaña «Estudio de eventos y tono»): recalcula en vivo los p-valores con el motor y los remuestreos que elijas y muestra
+  cuánto tarda (`GET /api/app/permutation`). Con 200.000 remuestreos, semilla 7 y el mismo motor que el estudio, los p son exactamente los del estudio; con otra
+  semilla cambian un poco (ruido del Monte Carlo). «Comparar C++ y Python» ejecuta los dos con 20.000 remuestreos y da la diferencia de tiempo.
+  Límites: de 100 a 5.000.000 remuestreos con C++ y hasta 50.000 con Python.
+- **Comparador de tono:** dispersión del tono relativo frente a la reacción y los cuatro contrastes de cada variante (lexicón o FinBERT, texto entero o citas),
+  con el umbral de Bonferroni de las cuatro variantes aunque falte alguna por calcular.
+- **Datos antiguos:** la interfaz avisa si `data/app/` es de una versión anterior (`meta.schema`) y dice qué comando ejecutar.
+- El prototipo antiguo (`ui/prototype`) sigue en `/prototype` pero ya no se enlaza.

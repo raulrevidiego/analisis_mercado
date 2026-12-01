@@ -54,8 +54,16 @@ def test_las_urls_de_la_api_que_pide_el_javascript_son_rutas_reales():
     for modulo in JS:
         usadas |= set(re.findall(r"[`'\"](/api/[A-Za-z0-9/_-]+)", modulo.read_text(encoding="utf-8")))
     assert {"/api/watchlist", "/api/datasets", "/api/candles", "/api/app/meta", "/api/app/events",
-            "/api/app/volatility", "/api/app/events-summary", "/api/app/models", "/api/app/engine"} <= usadas
+            "/api/app/volatility", "/api/app/events-summary", "/api/app/models", "/api/app/engine",
+            "/api/app/permutation", "/api/app/placebo", "/api/app/tone"} <= usadas
     assert sorted(usadas - rutas) == []
+
+
+def test_la_version_de_los_datos_que_pide_la_interfaz_es_la_que_genera_el_build():
+    from backend.app import build
+
+    exigida = re.search(r"REQUIRED_SCHEMA = (\d+)", (UI / "js" / "main.js").read_text(encoding="utf-8")).group(1)
+    assert int(exigida) == build.SCHEMA
 
 
 def test_la_paleta_de_css_y_de_javascript_coincide():

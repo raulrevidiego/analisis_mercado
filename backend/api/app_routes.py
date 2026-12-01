@@ -9,10 +9,12 @@ from __future__ import annotations
 import json
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
+from backend.app import lab as labmod
 from backend.events import fastperm
 
 router = APIRouter(prefix="/api/app", tags=["interfaz"])
@@ -27,11 +29,23 @@ def app_dir() -> Path:
     return data / "app"
 
 
-def _read(name: str):
+def _read(name: str, hint: str = HINT):
     path = app_dir() / name
     if not path.exists():
-        raise HTTPException(404, f"{HINT} (falta {name})")
+        raise HTTPException(404, f"{hint} (falta {name})")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=2)
+def _lab_cached(path: str, mtime: int) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _lab() -> dict:
+    path = app_dir() / "lab.json"
+    if not path.exists():
+        raise HTTPException(404, f"{HINT} (falta lab.json)")
+    return _lab_cached(str(path), path.stat().st_mtime_ns)
 
 
 def _symbol(symbol: str, available) -> str:
@@ -52,7 +66,8 @@ def meta() -> dict:
 @router.get("/engine")
 def engine() -> dict:
     """Motor del test de permutaciones disponible AHORA en esta máquina (no el que generó los JSON)."""
-    return {"engine": "cpp" if fastperm.available() else "python", "cpp": fastperm.available(), "threads": fastperm.max_threads()}
+    return {"engine": "cpp" if fastperm.available() else "python", "cpp": fastperm.available(), "threads": fastperm.max_threads(),
+            "limits": labmod.limits()}
 
 
 @router.get("/events")
@@ -83,3 +98,29 @@ def volatility(symbol: str) -> dict:
 def models() -> dict:
     """Comparación de modelos frente a HAR-E (MAE y QLIKE con margen de error) y su lectura rápida."""
     return _read("models.json")
+
+
+@router.get("/permutation")
+def permutation(
+    draws: int | None = Query(None, description="remuestreos (por defecto 200.000 con C++, 20.000 con Python)"),
+    seed: int = 7, engine: str = "auto", threads: int = 0,
+) -> dict:
+    """Recalcula en vivo los p-valores del estudio de eventos y mide cuánto tarda (laboratorio de permutaciones)."""
+    if draws is None:
+        draws = 200_000 if engine != "python" and fastperm.available() else 20_000
+    try:
+        return labmod.run_lab(_lab(), draws, seed, engine, threads)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.get("/placebo")
+def placebo() -> dict:
+    """|CAR| de las fechas al azar de cada acción, ordenados: sirven para decir cuán raro es un movimiento en un día normal."""
+    return {sym: sorted(abs(v) for v in values) for sym, values in _lab()["pools"].items()}
+
+
+@router.get("/tone")
+def tone() -> dict:
+    """Tono de los comunicados y sus contrastes por variante (lexicón o FinBERT, texto entero o citas)."""
+    return _read("tone.json", "No hay datos del tono: ejecuta python -m backend.app.build_tone")

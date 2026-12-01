@@ -52,7 +52,7 @@ test('robustnessHTML marca la excepción, lista lo que se quita y explica por qu
   assert.match(html, /Quitados: NVDA 19,1 %, NVDA 12,3 %, GOOGL 11,7 %/);
   assert.match(html, /Mediana de \|CAR\|: 3,33 % frente a 1,37 % del azar/);
   assert.doesNotMatch(html, /Deja de pasar/);
-  assert.match(robustnessHTML(REGFD, 200000), /Deja de pasar el umbral en: sin XOM: p = 0\.0293\./);
+  assert.match(robustnessHTML(REGFD, 200000), /Deja de pasar el umbral en: sin XOM: p = 0,0293\./);
 });
 
 test('studyFooter resume el umbral, los remuestreos y el motor', () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dateEs, es, escapeHtml, nyDate, pValue, pct, signedPct } from '../js/format.js';
+import { commaDecimals, dateEs, es, escapeHtml, nyDate, pValue, pct, signedPct } from '../js/format.js';
 
 test('es: coma decimal, signo menos y valores vacíos', () => {
   assert.equal(es(3.8712), '3,87');
@@ -20,6 +20,9 @@ test('pct y signedPct pasan de fracción a porcentaje', () => {
 
 test('pValue muestra el p mínimo como cota', () => {
   assert.equal(pValue(1 / 200001, 200000), '< 0,00001');
+  assert.equal(pValue(0.000005, 200000), '< 0,00001');    // los JSON guardan 6 decimales: 1/200.001 llega como 0,000005
+  assert.equal(pValue(0.00001, 200000), '0,0000');        // dos veces el mínimo ya no es el mínimo
+  assert.equal(pValue(1 / 3001, 3000), '< 0,00033');
   assert.equal(pValue(0.0293, 200000), '0,0293');
   assert.equal(pValue(null, 200000), '–');
 });
@@ -38,4 +41,10 @@ test('nyDate: la vela diaria de medianoche de Nueva York cae en su sesión, con 
 test('dateEs', () => {
   assert.equal(dateEs('2026-11-25'), '25 nov 2026');
   assert.equal(dateEs(null), '–');
+});
+
+test('commaDecimals cambia el punto decimal de los textos que escribe Python', () => {
+  assert.equal(commaDecimals('sin XOM: p = 0.0293; sin los 3 mayores: p = 0.0109.'), 'sin XOM: p = 0,0293; sin los 3 mayores: p = 0,0109.');
+  assert.equal(commaDecimals('Fin de frase. Otra frase 2.'), 'Fin de frase. Otra frase 2.');   // el punto de una frase no se toca
+  assert.equal(commaDecimals(null), '');
 });

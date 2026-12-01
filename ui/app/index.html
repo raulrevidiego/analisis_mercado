@@ -85,19 +85,62 @@
         <div id="cat-rows" class="cat-rows"></div>
         <p class="muted small" id="study-footer"></p>
       </div>
-      <div class="card pad muted">
-        <h3>Laboratorio de permutaciones en C++ y comparador de tono</h3>
-        <p>Llegan en el paso 25: recalcular los p-valores con más o menos remuestreos viendo el tiempo y los hilos del núcleo en C++, y comparar el tono (lexicón o FinBERT, todo el texto o solo las citas) con la reacción.</p>
+      <div class="card pad" id="lab">
+        <h2>Laboratorio de permutaciones
+          <span class="tip" tabindex="0" role="note" aria-label="Qué es el laboratorio" data-tip="El p-valor de cada categoría sale de repetir el estudio miles de veces con fechas al azar y contar cuántas veces el azar iguala lo observado. Aquí puedes recalcularlo con más o menos repeticiones y ver cuánto tarda en C++ o en Python. Con otra semilla el resultado cambia un poco: es el ruido del método.">?</span></h2>
+        <div class="lab-ctl">
+          <div class="ctl"><span class="ctl-label">Motor</span><div class="seg" id="lab-engine" role="group" aria-label="Motor de cálculo"></div></div>
+          <label class="fld">Remuestreos <select id="lab-draws"></select></label>
+          <label class="fld">Hilos <select id="lab-threads"></select></label>
+          <label class="fld">Semilla <input type="number" id="lab-seed" value="7" min="0" max="2147483648"></label>
+          <button type="button" id="lab-newseed" class="btn-light-line">Otra semilla</button>
+          <button type="button" id="lab-run" class="btn-solid">Recalcular p-valores</button>
+          <button type="button" id="lab-compare" class="btn-light-line">Comparar C++ y Python</button>
+        </div>
+        <p id="lab-status" class="lab-status" aria-live="polite"></p>
+        <div class="scroll" id="lab-table"></div>
+        <p class="muted small" id="lab-note"></p>
+      </div>
+      <div class="card pad" id="tone">
+        <h2>¿Predice el tono del comunicado la reacción?
+          <span class="tip" tabindex="0" role="note" aria-label="Qué es el tono relativo" data-tip="El tono mide cuánto de positivo o negativo es el comunicado (lexicón: cuenta palabras; FinBERT: un modelo de lenguaje que lee cada frase). El tono relativo es el del comunicado menos la media de los anteriores de la misma empresa. Si el tono predijera la reacción, los puntos subirían de izquierda a derecha.">?</span></h2>
+        <p id="tone-headline" class="big">Cargando…</p>
+        <div class="ctl"><span class="ctl-label">Método</span><div class="seg" id="tone-method" role="group" aria-label="Método de tono"></div></div>
+        <div class="ctl"><span class="ctl-label">Texto</span><div class="seg" id="tone-part" role="group" aria-label="Parte del comunicado"></div></div>
+        <div class="tone-grid">
+          <div><div id="tone-scatter"></div><div id="tone-legend" class="legend-line lg-row"></div></div>
+          <div class="scroll" id="tone-contrasts"></div>
+        </div>
       </div>
     </div>
   </section>
 
   <section id="view-whatif" class="view" role="tabpanel" aria-labelledby="tab-whatif" hidden>
-    <div class="card pad">
-      <h2>Simulador ¿y si…?</h2>
-      <p>Por ahora está la versión provisional: elige una acción y un tipo de evento y verás qué pasó en la historia tras eventos como ese.</p>
-      <p><a class="btn-solid" href="/prototype/whatif.html">Abrir el simulador provisional</a></p>
-      <p class="muted">El simulador definitivo (rango esperado con y sin resultados, y «¿cuán raro sería un movimiento de X %?») llega en el paso 25.</p>
+    <div class="sim-grid">
+      <div class="card pad sim-controls">
+        <h2>Simulador ¿y si…?
+          <span class="tip" tabindex="0" role="note" aria-label="Qué hace el simulador" data-tip="Mueve la volatilidad reciente y el calendario de resultados y verás qué rango espera el modelo para mañana, y cuán habitual es en la historia de la acción. Después, elige un movimiento hipotético y mira cuán raro habría sido. No predice si la acción sube o baja.">?</span></h2>
+        <div class="field"><label for="sim-symbol">Acción</label><select id="sim-symbol"></select></div>
+        <div class="field"><label for="sim-vol">Volatilidad reciente <output id="sim-vol-out"></output></label>
+          <input type="range" id="sim-vol" min="0.5" max="8" step="0.1" value="2"></div>
+        <div class="field"><label class="toggle"><input type="checkbox" id="sim-earn"> ¿Hay presentación de resultados mañana?</label></div>
+        <details class="fine"><summary>Ajuste fino de las tres variables del modelo</summary>
+          <div class="field"><label for="sim-rng">Rango de hoy <output id="sim-rng-out"></output></label><input type="range" id="sim-rng" min="0.2" max="12" step="0.1" value="2"></div>
+          <div class="field"><label for="sim-m5">Media de los últimos 5 días <output id="sim-m5-out"></output></label><input type="range" id="sim-m5" min="0.2" max="12" step="0.1" value="2"></div>
+          <div class="field"><label for="sim-m22">Media de los últimos 22 días <output id="sim-m22-out"></output></label><input type="range" id="sim-m22" min="0.2" max="12" step="0.1" value="2"></div>
+        </details>
+        <div class="field"><label for="sim-move">Movimiento hipotético en dos días respecto al mercado <output id="sim-move-out"></output></label>
+          <input type="range" id="sim-move" min="0" max="20" step="0.5" value="5"></div>
+        <button type="button" id="sim-restore" class="btn-solid">Restaurar valores reales del día</button>
+      </div>
+      <div class="card pad sim-out">
+        <h3>Rango esperado de mañana</h3>
+        <div id="sim-bars" class="sbars"><p class="muted">Cargando…</p></div>
+        <p id="sim-percentile"></p>
+        <h3>¿Cuán raro sería ese movimiento?</h3>
+        <p id="sim-rarity"></p>
+        <p class="muted small" id="sim-note"></p>
+      </div>
     </div>
   </section>
 </main>

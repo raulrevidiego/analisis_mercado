@@ -143,3 +143,33 @@ dt { font-weight: 700; margin-top: .6rem; } dd { margin: .1rem 0 0; }
 .cat details { margin-top: .4rem; } .cat summary { cursor: pointer; font-weight: 600; color: var(--blue); }
 .cat summary:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
 code { background: var(--bg); padding: 0 .25rem; border-radius: 3px; }
+
+/* ---------- laboratorio, tono y simulador (paso 25) ---------- */
+.btn-light-line { background: #fff; color: var(--blue); border: 1px solid var(--blue); border-radius: 6px; padding: .4rem .8rem; font: inherit; font-weight: 600; cursor: pointer; }
+.btn-solid:disabled, .btn-light-line:disabled { opacity: .45; cursor: not-allowed; }
+.btn-solid:focus-visible, .btn-light-line:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+.lab-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: .6rem 0; }
+.fld { display: inline-flex; align-items: center; gap: .4rem; }
+select, input[type="number"] { font: inherit; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--ink); }
+input[type="number"] { width: 8.5rem; }
+select:focus-visible, input:focus-visible { outline: 2px solid var(--magenta); outline-offset: 1px; }
+.lab-status { min-height: 1.4rem; font-weight: 600; color: var(--blue); }
+.tone-grid { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(320px, 1fr); gap: 1rem; margin-top: .6rem; align-items: start; }
+@media (max-width: 960px) { .tone-grid { grid-template-columns: 1fr; } }
+.scatter { width: 100%; height: auto; }
+.lg-row { display: flex; flex-wrap: wrap; gap: .3rem 1rem; } .lg { display: inline-flex; align-items: center; gap: .3rem; }
+.sim-grid { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 1rem; max-width: 1400px; margin: 0 auto; align-items: start; }
+@media (max-width: 960px) { .sim-grid { grid-template-columns: 1fr; } }
+.field { margin: .8rem 0; display: grid; gap: .3rem; }
+.field label { display: flex; justify-content: space-between; gap: .6rem; font-weight: 600; }
+.field output { color: var(--blue); font-weight: 700; }
+.field input[type="range"] { width: 100%; accent-color: var(--blue); }
+.field select { max-width: 12rem; }
+.fine summary { cursor: pointer; font-weight: 600; color: var(--blue); } .fine summary:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+.sbars { display: grid; gap: .6rem; margin: .6rem 0 1rem; }
+.sbar { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem; align-items: center; gap: .2rem .8rem; }
+.sbar small { grid-column: 2 / 4; color: var(--muted); margin-top: -.3rem; }
+.sbar b { text-align: right; font-size: 1.1rem; }
+.bar-muted { background: var(--muted); } .bar-ink { background: var(--ink); }
+.sim-out h3 { margin: 1rem 0 .3rem; font-size: 1rem; }
+.sim-out p { margin: .4rem 0; }

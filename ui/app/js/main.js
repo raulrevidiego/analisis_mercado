@@ -2,11 +2,16 @@
 import { getJSONorNull, getJSON } from './api.js';
 import { dateEs } from './format.js';
 import { createMarket } from './market.js';
+import { createLabView } from './lab_view.js';
 import { createModelsView } from './models_view.js';
+import { createSimView } from './sim_view.js';
 import { createStudyView } from './study_view.js';
+import { createToneView } from './tone_view.js';
+
+const REQUIRED_SCHEMA = 2;   // versión de los datos precalculados que entiende esta interfaz (backend/app/build.py: SCHEMA)
 
 const $ = id => document.getElementById(id);
-const banners = { market: '', models: '', events: '', whatif: 'Versión provisional: el simulador definitivo llega en el paso 25. Describe el pasado, no predice.' };
+const banners = { market: '', models: '', events: '', whatif: 'Mueve los controles: el modelo espera un rango para mañana y la historia dice cuán raro sería un movimiento. Describe el pasado, no predice la dirección.' };
 let activeTab = 'market';
 
 function renderBanner() {
@@ -54,7 +59,19 @@ async function start() {
     },
   });
   const studyView = createStudyView({ els: { rows: $('cat-rows'), footer: $('study-footer') } });
-  onShow = { models: () => modelsView.onShow() };
+  const labView = createLabView({
+    els: { engine: $('lab-engine'), draws: $('lab-draws'), threads: $('lab-threads'), seed: $('lab-seed'), newSeed: $('lab-newseed'),
+           run: $('lab-run'), compare: $('lab-compare'), status: $('lab-status'), table: $('lab-table'), note: $('lab-note') },
+  });
+  const toneView = createToneView({
+    els: { headline: $('tone-headline'), method: $('tone-method'), part: $('tone-part'), scatter: $('tone-scatter'), legend: $('tone-legend'), contrasts: $('tone-contrasts') },
+  });
+  const simView = createSimView({
+    els: { symbol: $('sim-symbol'), vol: $('sim-vol'), volOut: $('sim-vol-out'), earn: $('sim-earn'), move: $('sim-move'), moveOut: $('sim-move-out'),
+           fineRng: $('sim-rng'), fineRngOut: $('sim-rng-out'), fineM5: $('sim-m5'), fineM5Out: $('sim-m5-out'), fineM22: $('sim-m22'), fineM22Out: $('sim-m22-out'),
+           restore: $('sim-restore'), bars: $('sim-bars'), percentile: $('sim-percentile'), rarity: $('sim-rarity'), note: $('sim-note') },
+  });
+  onShow = { models: () => modelsView.onShow(), whatif: () => simView.onShow() };
 
   let meta = null, summary = null, models = null;
   try {
@@ -65,7 +82,9 @@ async function start() {
     notice(err.message);
   }
   if (!meta) notice('No hay datos precalculados para la interfaz: ejecuta «python -m backend.app.build» desde la carpeta del proyecto y recarga la página.');
-  else {
+  else if (meta.schema !== REQUIRED_SCHEMA) {
+    notice(`Los datos precalculados son de una versión anterior (${meta.schema ?? 1}): ejecuta «python -m backend.app.build» desde la carpeta del proyecto y recarga la página.`);
+  } else {
     const differ = meta.study_as_of && meta.study_as_of !== meta.data_as_of;
     $('asof').textContent = differ ? `Velas hasta ${dateEs(meta.data_as_of)} · estudio hasta ${dateEs(meta.study_as_of)}` : `Datos hasta ${dateEs(meta.data_as_of)}`;
     const i = meta.inputs ?? {};
@@ -75,7 +94,9 @@ async function start() {
   if (summary) setBanner('events', summary.headline);
   if (models) setBanner('models', models.headline);
   studyView.render(summary);
-  if (models && meta) modelsView.init(models, meta.symbols);
+  const current = meta && meta.schema === REQUIRED_SCHEMA;
+  if (models && current) modelsView.init(models, meta.symbols);
+  if (current) { simView.init(meta.symbols); labView.init(summary); toneView.init(); }
 
   getJSON('/api/app/engine').then(e => {
     $('engine').classList.toggle('cpp', e.cpp);

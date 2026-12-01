@@ -12,6 +12,8 @@ Archivos (todas las cifras son fracciones: 0,01 = 1 %; los rangos son ln(máximo
 - volatility.json      por acción, rango real y previsto por HAR, HAR-E y la red, día a día, más el rango
                        esperado para la siguiente sesión con y sin resultados.
 - models.json          comparación de modelos (MAE y QLIKE frente a HAR-E, con margen) y su "lectura rápida".
+- lab.json             eventos y fechas al azar con los que el laboratorio recalcula los p-valores en vivo (/api/app/permutation).
+- tone.json            (aparte: `python -m backend.app.build_tone`) tono de los comunicados y sus contrastes, por variante.
 
 Los textos de "lectura rápida" se generan desde los números (funciones `events_headline` y `models_headline`):
 si cambian los datos, el texto cambia con ellos y la interfaz no dice nada que los datos no digan.
@@ -40,7 +42,7 @@ from backend.models.nn_vol import build_panel
 from backend.models.volatility import FLOOR
 from backend.training.evaluate_volatility import evaluate
 
-SCHEMA = 1
+SCHEMA = 2   # 2: modelos por ámbito y tipo de día, fechas del estudio, coeficientes del simulador y laboratorio
 REFERENCE = "har_enext"
 DAY_TYPES = {
     "0": "resto de días",
@@ -114,8 +116,8 @@ def events_headline(categories: list[dict], threshold: float) -> str:
 
 def build_events(
     data_dir: Path, events_path: Path, draws: int, seed: int, motor: str, min_gap: int = 5, placebo_n: int = 300
-) -> tuple[dict, dict]:
-    """(events.json, events_summary.json)."""
+) -> tuple[dict, dict, dict]:
+    """(events.json, events_summary.json, lab.json)."""
     analysis = analyze_events(load_events(events_path), data_dir, min_gap, DEFAULT_PRIORITY.split(","), placebo_n, seed)
     if not analysis.analyzed:
         raise SystemExit("Ningún evento se pudo analizar: ¿están descargadas las velas de esas acciones?")
@@ -141,7 +143,12 @@ def build_events(
                    "merged_same_day": analysis.n_same_day, "dropped_overlap": analysis.n_overlap},
         "categories": categories, "headline": events_headline(categories, threshold),
     }
-    return events, summary
+    lab = {
+        "draws": draws, "seed": seed,
+        "events": [{"symbol": r["symbol"], "category": r["category"], "car1": r["car1"], "abn_range": r.get("abn_range") or 0.0} for r in usable],
+        "pools": {sym: vals for sym, vals in analysis.pools.items() if vals},
+    }
+    return events, summary, lab
 
 
 # ------------------------------------------------------------------ volatilidad y modelos
@@ -162,7 +169,9 @@ def next_forecast(frame: pl.DataFrame) -> dict | None:
     no_event = max(ols.predict(c_e, [*x, 0.0]), FLOOR)
     event = max(ols.predict(c_e, [*x, 1.0]), FLOOR)
     return {"as_of": last["session"], "rng_today": last["rng"], "mean_5": last["mean_5"], "mean_22": last["mean_22"],
-            "har": max(ols.predict(c_har, x), FLOOR), "har_e_no_event": no_event, "har_e_event": event}
+            "har": max(ols.predict(c_har, x), FLOOR), "har_e_no_event": no_event, "har_e_event": event,
+            # coeficientes ([intercepto, rango de hoy, media de 5 días, media de 22 días (, resultados mañana)]) para el simulador
+            "models": {"har": {"coef": c_har}, "har_e": {"coef": c_e}, "floor": FLOOR}}
 
 
 def volatility_series(frame: pl.DataFrame, nn: dict | None) -> dict:
@@ -307,7 +316,7 @@ def build_all(
 ) -> dict[str, Path]:
     """Genera todos los JSON y devuelve {nombre: ruta}."""
     vol, models, inputs = build_volatility(data_dir, events_path, symbols, category, warmup, refit_every)
-    events, summary = build_events(data_dir, events_path, draws, seed, motor)
+    events, summary, lab = build_events(data_dir, events_path, draws, seed, motor)
     inputs["events_last"] = max((e["session"] for rows in events.values() for e in rows), default=None)
     meta = {
         "schema": SCHEMA, "generated_at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
@@ -323,6 +332,7 @@ def build_all(
         "events_summary.json": write_json(out_dir, "events_summary.json", summary),
         "volatility.json": write_json(out_dir, "volatility.json", vol),
         "models.json": write_json(out_dir, "models.json", models),
+        "lab.json": write_json(out_dir, "lab.json", lab),
     }
 
 
@@ -371,6 +381,7 @@ def main(argv: list[str] | None = None) -> None:
     print("\n" + input_report(json.loads(files["meta.json"].read_text(encoding="utf-8"))))
     for name, title in (("events_summary.json", "Lectura rápida de eventos"), ("models.json", "Lectura rápida de modelos")):
         print(f"\n{title}: " + json.loads(files[name].read_text(encoding="utf-8"))["headline"])
+    print("\nEl tono de los comunicados se genera aparte: python -m backend.app.build_tone --finbert")
     if not (args.data_dir / "models" / "nn_predictions.parquet").exists():
         print("\nAviso: no hay data/models/nn_predictions.parquet (ejecuta `python -m backend.training.evaluate_nn`): "
               "la interfaz no mostrará la red neuronal.")

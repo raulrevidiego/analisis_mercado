@@ -17,11 +17,17 @@ export function signedPct(x, decimals = 2) {
   return `${x >= 0 ? '+' : '−'}${es(Math.abs(x * 100), decimals)} %`;
 }
 
-/** p-valor para leer: "< 0,00001" si es el mínimo posible; el resto con 4 decimales. */
+/** p-valor para leer: "< 0,00001" si es el mínimo posible; el resto con 4 decimales.
+ *  Los JSON guardan 6 decimales (el mínimo con 200.000 remuestreos, 1/200.001, queda en 0,000005): de ahí la tolerancia. */
 export function pValue(p, draws) {
   if (p == null) return '–';
-  if (draws && p <= 1 / (draws + 1) + 1e-12) return `< ${es(1 / draws, 5)}`;
+  if (draws && Math.abs(p - 1 / (draws + 1)) <= 5.5e-7) return `< ${es(1 / draws, 5)}`;
   return es(p, 4);
+}
+
+/** Los textos que escribe Python usan punto decimal (p = 0.0293): en pantalla, coma. */
+export function commaDecimals(text) {
+  return String(text ?? '').replace(/(\d)\.(\d)/g, '$1,$2');
 }
 
 export function escapeHtml(s) {

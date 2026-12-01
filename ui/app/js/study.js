@@ -1,6 +1,6 @@
 // Pantalla «Estudio de eventos»: filas por categoría con su barra, insignia y comprobaciones de robustez. Funciones puras.
 import { categoryLabel } from './events.js';
-import { es, escapeHtml, pValue, pct, signedPct } from './format.js';
+import { commaDecimals, es, escapeHtml, pValue, pct, signedPct } from './format.js';
 
 export const BADGE_CLASS = { none: 'b-none', unchecked: 'b-unchecked', ok: 'b-ok', mixed: 'b-mixed', fragile: 'b-fragile' };
 
@@ -24,7 +24,7 @@ export function categoryRowHTML(c, max, draws) {
     `<div class="track"><div class="bar" style="width:${bar.toFixed(1)}%"></div><div class="chance" style="left:${chance.toFixed(1)}%"></div></div>` +
     `<div class="bar-nums"><b>${pct(c.mean_abs_car1)}</b> <span>frente a ${pct(c.expected_abs)} esperado (×${es(ratio, 1)}) · p ${escapeHtml(pValue(c.p_abs, draws).startsWith('<') ? pValue(c.p_abs, draws) : `= ${pValue(c.p_abs, draws)}`)}</span></div></div>` +
     `<p class="dir">Dirección media (CAR con signo): <b>${signedPct(c.mean_car1)}</b> ± ${es(c.margin * 100)} % (p = ${es(c.p, 3)}; suben el ${es(c.share_pos * 100, 0)} % de los avisos).${dirNote}</p>` +
-    (c.badge.detail ? `<p class="detail">${escapeHtml(c.badge.detail)}</p>` : '') +
+    (c.badge.detail ? `<p class="detail">${escapeHtml(commaDecimals(c.badge.detail))}</p>` : '') +
     `<details><summary>Ver comprobaciones</summary>${robustnessHTML(c, draws)}</details></article>`;
 }
 
@@ -47,7 +47,7 @@ export function robustnessHTML(c, draws) {
     ? testRow(`Sin los ${r.trimmed.dropped.length} mayores`, r.trimmed, draws) +
       `<tr><td colspan="6" class="muted small">Quitados: ${r.trimmed.dropped.map(([s, v]) => `${escapeHtml(s)} ${pct(v, 1)}`).join(', ')}. Prueba conservadora: se quitan de los eventos reales pero no de las fechas al azar.</td></tr>`
     : '';
-  const why = r.reasons?.length ? `<p class="warn">Deja de pasar el umbral en: ${r.reasons.map(escapeHtml).join('; ')}.</p>` : '';
+  const why = r.reasons?.length ? `<p class="warn">Deja de pasar el umbral en: ${r.reasons.map(t => escapeHtml(commaDecimals(t))).join('; ')}.</p>` : '';
   return `<p class="muted small">Mediana de |CAR|: ${pct(r.median_abs)} frente a ${pct(r.expected_median)} del azar.</p>` +
     `<div class="scroll"><table class="mtable">${head}<tbody>${stockRows}${looRows}${trimmed}</tbody></table></div>${why}`;
 }

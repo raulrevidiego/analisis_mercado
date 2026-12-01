@@ -126,6 +126,24 @@ def load_records(args: argparse.Namespace) -> tuple[list[dict], int]:
     return [r for r in records if r["tone_rel"] is not None], no_part
 
 
+def tone_contrasts(recs: list[dict], draws: int) -> dict:
+    """Los cuatro contrastes de tono (ver el docstring del módulo) con sus p-valores por permutaciones."""
+    tone = [r["tone_rel"] for r in recs]
+    car = [r["car1"] * 100 for r in recs]
+    pairs = [(t, c) for t, c in zip(tone, car) if t != 0 and c != 0]
+    hits = sum((t > 0) == (c > 0) for t, c in pairs)
+    acc = hits / len(pairs)
+    abs_tone, abs_car = [abs(t) for t in tone], [abs(c) for c in car]
+    return {
+        "n": len(recs), "tone_min": min(tone), "tone_max": max(tone), "car_min": min(car), "car_max": max(car),
+        "spearman": {"value": spearman(tone, car), "p": permutation_p(spearman, tone, car, draws)},
+        "abs_spearman": {"value": spearman(abs_tone, abs_car), "p": permutation_p(spearman, abs_tone, abs_car, draws)},
+        "tercile_gap": {"value": tercile_gap(tone, car), "p": permutation_p(tercile_gap, tone, car, draws)},
+        "sign": {"accuracy": acc, "margin": proportion_margin(acc, len(pairs)), "calls": len(pairs)},
+        "min_corr": 1.96 / math.sqrt(len(recs) - 1),
+    }
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="¿Predice el tono de un comunicado la reacción del precio?")
     p.add_argument("--events", type=Path, default=None)
@@ -144,27 +162,18 @@ def main(argv: list[str] | None = None) -> None:
     if len(recs) < 20:
         hint = f" ({no_part} comunicados sin citas entre comillas)" if args.parte == "quotes" else ""
         raise SystemExit(f"\nSolo {len(recs)} eventos con texto y tono{hint}: hacen falta al menos 20.")
-    tone = [r["tone_rel"] for r in recs]
-    car = [r["car1"] * 100 for r in recs]
-    hits = sum((t > 0) == (c > 0) for t, c in zip(tone, car) if t != 0 and c != 0)
-    calls = sum(1 for t, c in zip(tone, car) if t != 0 and c != 0)
-
+    c = tone_contrasts(recs, args.draws)
     print(f"\n{len(recs)} comunicados de '{args.category}' con reacción y tono relativo "
           f"({', '.join(f'{s} {sum(r['symbol'] == s for r in recs)}' for s in sorted({r['symbol'] for r in recs}))})")
-    print(f"Tono relativo: de {min(tone):+.2f} a {max(tone):+.2f}; CAR[0,+1] de {min(car):+.1f} % a {max(car):+.1f} %")
+    print(f"Tono relativo: de {c['tone_min']:+.2f} a {c['tone_max']:+.2f}; CAR[0,+1] de {c['car_min']:+.1f} % a {c['car_max']:+.1f} %")
     print(f"Tono: {'lexicón' if args.metodo == 'lexicon' else 'FinBERT'}; texto: "
           f"{'todo el comunicado' if args.parte == 'all' else 'solo las citas entre comillas'}"
           f"{f' ({no_part} comunicados omitidos por no tener citas)' if no_part else ''}\n")
-    rho = spearman(tone, car)
-    rho_abs = spearman([abs(t) for t in tone], [abs(c) for c in car])
-    gap = tercile_gap(tone, car)
     print(f"{'contraste':<62}{'resultado':>12}{'p':>9}")
-    print(f"{'1. correlación tono relativo y CAR con signo (Spearman)':<62}{rho:>+12.3f}{permutation_p(spearman, tone, car, args.draws):>9.4f}")
-    print(f"{'2. correlación |tono relativo| y |CAR| (Spearman)':<62}{rho_abs:>+12.3f}"
-          f"{permutation_p(spearman, [abs(t) for t in tone], [abs(c) for c in car], args.draws):>9.4f}")
-    print(f"{'3. CAR medio: tercio de tono más alto menos el más bajo (pp)':<62}{gap:>+12.2f}{permutation_p(tercile_gap, tone, car, args.draws):>9.4f}")
-    acc = hits / calls
-    print(f"{'4. signo del tono = signo del CAR (% de aciertos ± margen 95 %)':<62}{acc * 100:>8.1f} % ±{proportion_margin(acc, calls) * 100:.1f}")
+    print(f"{'1. correlación tono relativo y CAR con signo (Spearman)':<62}{c['spearman']['value']:>+12.3f}{c['spearman']['p']:>9.4f}")
+    print(f"{'2. correlación |tono relativo| y |CAR| (Spearman)':<62}{c['abs_spearman']['value']:>+12.3f}{c['abs_spearman']['p']:>9.4f}")
+    print(f"{'3. CAR medio: tercio de tono más alto menos el más bajo (pp)':<62}{c['tercile_gap']['value']:>+12.2f}{c['tercile_gap']['p']:>9.4f}")
+    print(f"{'4. signo del tono = signo del CAR (% de aciertos ± margen 95 %)':<62}{c['sign']['accuracy'] * 100:>8.1f} % ±{c['sign']['margin'] * 100:.1f}")
     tests = 4 * max(args.variantes, 1)
     how = "con 4 contrastes" if args.variantes <= 1 else f"con 4 contrastes × {args.variantes} variantes ({tests} en total)"
     print(

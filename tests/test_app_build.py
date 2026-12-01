@@ -89,9 +89,9 @@ def test_clean_pasa_nan_a_null_redondea_y_convierte_fechas():
 
 # ------------------------------------------------------------------ los cinco JSON
 
-def test_se_escriben_los_cinco_json(mundo):
+def test_se_escriben_los_seis_json(mundo):
     datos, _ = mundo
-    assert set(datos) == {"meta.json", "events.json", "events_summary.json", "volatility.json", "models.json"}
+    assert set(datos) == {"meta.json", "events.json", "events_summary.json", "volatility.json", "models.json", "lab.json"}
 
 
 def test_meta_resume_los_datos_y_el_motor(mundo):
