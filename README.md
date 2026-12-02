@@ -1,4 +1,4 @@
-# TFG Mercado
+# Software de Analisis de Mercado
 
 Software de escritorio para analizar bolsa y cripto con deep learning.
 Estructura: `core/` (C++), `backend/` (Python), `ui/` (web), `data/` (no se sube a git).
